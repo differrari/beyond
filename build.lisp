@@ -1,9 +1,8 @@
-#!/bin/sbcl --script
 (load "~/redbuild/v3/redbuild.lisp")
 
 (defvar *beyond-lib* nil)
-(defvar *beyond-lang* "cred")
-(defvar *beyond-interpreter* nil);(eq *beyond-lang* "lisp"))
+(defvar *beyond-lang* "lisp")
+(defvar *beyond-interpreter* t);(eq *beyond-lang* "lisp"))
 
 (defmacro exname () (if (eq *beyond-interpreter* t) "imaginal" "cred"))
 (defmacro extype () (if (eq *beyond-lib* t) :lib :bin))
@@ -55,6 +54,7 @@
             "-DCCODEGEN"
             "-DCTRANS"
             "-DNORULETRANSFORM"
+            "-DLISP"
         )
     ) :add-dependencies t :run t :run-args (if-comp "street.cred" "test.lisp") :success (lambda () (redbuild:emit-compile-commands)))
 ))

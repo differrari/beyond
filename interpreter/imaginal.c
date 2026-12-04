@@ -2,6 +2,7 @@
 #include "syscalls/syscalls.h"
 #include "ir/manual_gen.h"
 #include "math/math.h"
+#include "semantic/sem_analysis.h"
 
 enum { imaginal_log_error, imaginal_log_trace, imaginal_log_debug } imaginal_log_level;
 
@@ -144,35 +145,44 @@ static inline codegen equality(codegen args){
     return equality_atom_exp(a, b);
 }
 
-codegen pairlis(codegen x, codegen y, codegen env){
+codegen pairlis(codegen x, codegen y, codegen env, symbol_table *table){
     if (is_nil(x)) return env;
+    //SYM: no need for recursion anymore
+    insert_symbol(table, (symbol_t){
+        .name = car_id(car(x)),
+        .sym_type = sem_rule_dec,
+        .value = car(y)
+    });
     return cons(
         cons(car(x), car(y)),
-        pairlis(cdr(x), cdr(y), env)
+        pairlis(cdr(x), cdr(y), env, table)
     );
 }
 
-codegen letvars(codegen x, codegen env){
+codegen letvars(codegen x, codegen env, symbol_table *table){
     if (is_nil(x)) return env;
+    // SYM: undo the recursion, handle it all here
+    insert_symbol(table, (symbol_t){
+        .name = car_id(car(car(x))),
+        .sym_type = sem_rule_dec,
+        .value = eval(car(cdr(car(x))),&env, table)
+    });
     return cons(
-        cons(car(car(x)), eval(car(cdr(car(x))),&env)),
-        letvars(cdr(x), env)
+        cons(car(car(x)), eval(car(cdr(car(x))),&env, table)),
+        letvars(cdr(x), env, table)
     );
 }
 
-// evlis[m;a] = [null[m] → NIL;
-//              T → cons[eval[car[m];a];evlis[cdr[m];a]]]
-
-codegen eval_list(codegen l, bool last, int depth, codegen *env){
+codegen eval_list(codegen l, bool last, int depth, codegen *env, symbol_table *table){
     imaginal_debug(trace,"[S_EXP trace] transform");
     if (is_nil(l)) return nil_exp;
     s_exp_code *code = l.ptr;
     codegen local = *env;
     codegen n = s_exp_code_init();
     s_exp_code *ncode = n.ptr;
-    ncode->car = eval(code->car, &local);
+    ncode->car = eval(code->car, &local, table);
     imaginal_debug(trace,"[S_EXP trace] next");
-    if (code->cdr.ptr) ncode->cdr = eval_list(code->cdr, last, depth+1, &local);
+    if (code->cdr.ptr) ncode->cdr = eval_list(code->cdr, last, depth+1, &local, table);
     else if (last || depth == 0) {
         codegen c = ncode->car;
         release(ncode);
@@ -182,8 +192,8 @@ codegen eval_list(codegen l, bool last, int depth, codegen *env){
     return last ? ncode->cdr : n;
 }
 
-codegen evlis(codegen l, codegen *env){
-    return eval_list(l, false, 0, env);
+codegen evlis(codegen l, codegen *env, symbol_table *table){
+    return eval_list(l, false, 0, env, table);
 }
 
 // apply[fn;x;a] =
@@ -230,7 +240,7 @@ codegen imaginal_debugger_options(string_slice s, codegen a, codegen *env){
 
 extern codegen (*imaginal_fallback_fncall)(codegen fn_exp, codegen a, codegen *env);
 
-codegen apply(codegen fn_exp, codegen a, codegen *env){
+codegen apply(codegen fn_exp, codegen a, codegen *env, symbol_table *table){
     imaginal_debug(trace,"[APPLY] begin");
     if (!fn_exp.ptr) { print("[APPLY error] Apply null ptr"); return (codegen){}; }
     if (is_atom(fn_exp)){
@@ -266,7 +276,7 @@ codegen apply(codegen fn_exp, codegen a, codegen *env){
         } else {
             codegen deb = imaginal_debugger_options(s,a,env);
             if (deb.ptr) return deb;
-            codegen exp = eval(fn_exp, env);
+            codegen exp = eval(fn_exp, env, table);
             if (is_nil(exp)){
                 if (imaginal_fallback_fncall){
                     return imaginal_fallback_fncall(fn_exp, a, env);
@@ -274,7 +284,7 @@ codegen apply(codegen fn_exp, codegen a, codegen *env){
                 print("[APPLY error]: function not found %v",s);
                 return nil_exp;
             }
-            return apply(exp, a, env);
+            return apply(exp, a, env, table);
         }
     } else {
         s_exp_code *fn = fn_exp.ptr;
@@ -288,15 +298,30 @@ codegen apply(codegen fn_exp, codegen a, codegen *env){
             if (is_atom(args)){
                 args = cons(a,nil_exp);
             }
-            codegen local = pairlis(car(cdr(fn_exp)),args,*env);
-            return eval_list(cdr(cdr(fn_exp)), true, 0, &local);
+            symbol_table *subtable = new_table(sem_rule_scope, table);
+            codegen local = pairlis(car(cdr(fn_exp)),args,*env,subtable);
+            // insert_symbol(table, (symbol_t){
+            //     .sym_type = sem_rule_func,
+            //     .child = subtable
+            // });// SYM: we do not necessarily need to insert the symbol, so long as the subtable has a reference to the parent
+            return eval_list(cdr(cdr(fn_exp)), true, 0, &local, subtable);
         }
         if (slice_lit_match(s, "label", true)){
+            symbol_table *subtable = new_table(sem_rule_func, table);
+            insert_symbol(subtable, (symbol_t){
+                .sym_type = sem_rule_func,
+                .name = car_id(car(cdr(fn_exp))),
+                .value = car(cdr(cdr(fn_exp)))
+            });
             codegen local = cons(
                 cons(car(cdr(fn_exp)), car(cdr(cdr(fn_exp)))),
                 *env
             );
-            return apply(car(cdr(cdr(fn_exp))),a,&local);
+            insert_symbol(table, (symbol_t){
+                .sym_type = sem_rule_func,
+                .child = subtable
+            });
+            return apply(car(cdr(cdr(fn_exp))),a,&local, subtable);
         }
         print("[APPLY error] unknown expression %v in apply",s);
         return nil_exp;
@@ -306,13 +331,13 @@ codegen apply(codegen fn_exp, codegen a, codegen *env){
 // evcon[c;a] = [eval[caar[c];a] → eval[cadar[c];a];
 //              T → evcon[cdr[c];a]]
 
-codegen evcon(codegen c, codegen env){
-    if (is_true(eval(car(car(c)), &env))){
-        return eval(car(cdr(car(c))), &env);
+codegen evcon(codegen c, codegen env, symbol_table *table){
+    if (is_true(eval(car(car(c)), &env, table))){
+        return eval(car(cdr(car(c))), &env, table);
     }
     codegen tail = cdr(c);
     if (!tail.ptr) return nil_exp;
-    return evcon(cdr(c), env);
+    return evcon(cdr(c), env, table);
 }
 
 codegen copy_val(codegen a){
@@ -366,7 +391,7 @@ codegen assoc(codegen x, codegen a){
     //          T → apply[car[e];evlis[cdr[e];a];a]];
     //  T → apply[car[e];evlis[cdr[e];a];a]]
 
-codegen eval(codegen exp, codegen *env){
+codegen eval(codegen exp, codegen *env, symbol_table *table){
     imaginal_debug(trace,"[EVAL] begin");
     if (!exp.ptr) { print("[EVAL error] null ptr"); return nil_exp; }
     if (is_atom(exp)){
@@ -382,18 +407,23 @@ codegen eval(codegen exp, codegen *env){
         string_slice s = car_id(code->car);
         imaginal_debug(trace,"[EVAL trace] Atomic car expression %v",s);
         if (slice_lit_match(s, "cond", true)){
-            return evcon(code->cdr, *env);
+            return evcon(code->cdr, *env, table);
         }
         else if (slice_lit_match(s, "quote", true)){
             return car(cdr(exp));
-        } 
+        }
         else if (slice_lit_match(s, "list", true)){
             imaginal_debug(trace,"[EVAL trace] list");
-            return make_list(evlis(code->cdr, env));
+            return make_list(evlis(code->cdr, env, table));
         }
         else if (slice_lit_match(s, "var", true) || slice_lit_match(s, "const", true)){
             codegen name = car(cdr(exp));
             if (slice_lit_match(s, "const", true) && assoc(name, *env).ptr) return nil_exp;
+            insert_symbol(table, (symbol_t){
+                .name = car_id(name),
+                .sym_type = assoc(name, *env).ptr ? sem_rule_assign : sem_rule_dec,
+                .value = car(cdr(cdr(exp))),
+            });
             *env = cons(
                     cons(name, car(cdr(cdr(exp)))), 
                 *env);
@@ -407,17 +437,27 @@ codegen eval(codegen exp, codegen *env){
             *env = cons(
                     cons(name, lambda), 
                 *env);
+            insert_symbol(table, (symbol_t){
+                .name = car_id(name),
+                .sym_type = sem_rule_func,
+                .value = lambda,
+            });
             return nil_exp;
         } else if (slice_lit_match(s, "let", true)){
-            codegen local = letvars(car(cdr(exp)), *env);
+            symbol_table *subtable = new_table(sem_rule_scope, table);
+            codegen local = letvars(car(cdr(exp)), *env, subtable);
+            insert_symbol(table, (symbol_t){
+                .sym_type = sem_rule_scope,
+                .child = subtable
+            });// SYM: we do not necessarily need to insert the symbol, so long as the subtable has a reference to the parent
             codegen body = cdr(cdr(exp));
-            return eval_list(body, true, 0, &local);
+            return eval_list(body, true, 0, &local, subtable);
         } else {
-            return apply(code->car, evlis(code->cdr, env), env);
+            return apply(code->car, evlis(code->cdr, env, table), env, table);
         }
     } 
     else {
         imaginal_debug(trace,"[EVAL trace] non-atomic expression");
-        return apply(code->car, evlis(code->cdr, env), env);
+        return apply(code->car, evlis(code->cdr, env, table), env, table);
     }
 }

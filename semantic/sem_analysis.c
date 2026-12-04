@@ -48,8 +48,9 @@ symbol_t * find_symbol(sem_rule type, string_slice name){
     return find_symbol_in_table(global, type, name);
 }
 
-symbol_table* new_table(sem_rule type){
+symbol_table* new_table(sem_rule type, symbol_table *parent){
     symbol_table *table = (symbol_table*)zalloc(sizeof(symbol_table) + (sizeof(symbol_t) * 256));//TODO: won't be enough
+    table->parent = parent;
     table->table_type = type;
     table->symbol_table = (symbol_t*)((uintptr_t)table + sizeof(symbol_table));
     return table;
@@ -106,7 +107,7 @@ analyze(call_code,{
 
 analyze(cond_code,{
     if (!codegen_analyze_semantics(code->cond, table)) return false;
-    symbol_table *subtable = new_table(sem_rule_scope);
+    symbol_table *subtable = new_table(sem_rule_scope, table);
     if (!insert_symbol(table, (symbol_t){
         .sym_type = sem_rule_scope,
         .child = subtable
@@ -153,7 +154,7 @@ analyze(func_code, {
     if (code->signature.ptr){
         return codegen_analyze_semantics(code->signature,table);
     } else {
-        symbol_table *subtable = new_table(sem_rule_func);
+        symbol_table *subtable = new_table(sem_rule_func, table);
         if (!code->name.length) code->name = make_temp_name(sem_rule_func);
         ANALYZE(code->args,subtable);
         ANALYZE(code->body,subtable);
@@ -168,7 +169,7 @@ analyze(func_code, {
 })
 
 analyze(for_code,{
-    symbol_table *subtable = new_table(sem_rule_scope);
+    symbol_table *subtable = new_table(sem_rule_scope, table);
     if (!insert_symbol(table, (symbol_t){
         .sym_type = sem_rule_scope,
         .child = subtable
@@ -181,7 +182,7 @@ analyze(for_code,{
 
 analyze(while_code,{
     if (!codegen_analyze_semantics(code->condition, table)) return false;
-    symbol_table *subtable = new_table(sem_rule_scope);
+    symbol_table *subtable = new_table(sem_rule_scope, table);
     if (!insert_symbol(table, (symbol_t){
         .sym_type = sem_rule_scope,
         .child = subtable
@@ -191,7 +192,7 @@ analyze(while_code,{
 
 analyze(dowhile_code,{
     if (!codegen_analyze_semantics(code->condition, table)) return false;
-    symbol_table *subtable = new_table(sem_rule_scope);
+    symbol_table *subtable = new_table(sem_rule_scope, table);
     if (!insert_symbol(table, (symbol_t){
         .sym_type = sem_rule_scope,
         .child = subtable
@@ -218,7 +219,7 @@ analyze(inc_code,{
 
 analyze(struct_code,{
     //TODO: analyze code->parent and conformance to parent
-    symbol_table *subtable = new_table(sem_rule_struct);
+    symbol_table *subtable = new_table(sem_rule_struct, table);
     if (!insert_symbol(table, (symbol_t){
         .type = code->name,
         .resolved_type = semantic_types_passthrough,
@@ -240,7 +241,7 @@ analyze(def_code,{
 })
 
 analyze(int_code,{
-    symbol_table *subtable = new_table(sem_rule_interf);
+    symbol_table *subtable = new_table(sem_rule_interf, table);
     if (!insert_symbol(table, (symbol_t){
         .type = code->name,
         .sym_type = sem_rule_interf,
@@ -250,7 +251,7 @@ analyze(int_code,{
 })
 
 analyze(enum_code,{
-    symbol_table *subtable = new_table(sem_rule_enum);
+    symbol_table *subtable = new_table(sem_rule_enum, table);
     if (!insert_symbol(table, (symbol_t){
         .type = code->name,
         .sym_type = sem_rule_enum,
@@ -277,7 +278,7 @@ analyze(switch_code,{
 
 analyze(case_code,{
     codegen_analyze_semantics(code->match, table);
-    symbol_table *subtable = new_table(sem_rule_scope);
+    symbol_table *subtable = new_table(sem_rule_scope, table);
     if (!insert_symbol(table, (symbol_t){
         .sym_type = sem_rule_scope,
         .child = subtable
@@ -327,7 +328,7 @@ analyze(s_exp_code,{
 })
 
 symbol_table* analyze_semantics(codegen ir){
-    symbol_table *root_table = new_table(sem_rule_scope);
+    symbol_table *root_table = new_table(sem_rule_scope, 0);
     global = root_table;
     if (!codegen_analyze_semantics(ir,root_table)){
         mog(ERROR, "Semantic analysis failed");

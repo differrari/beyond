@@ -2,7 +2,8 @@
 
 #include "data/format/tokenizer/tokenizer.h"
 #include "rules.h"
-#include "semantic/sem_analysis.h"
+
+typedef struct symbol_table symbol_table;
 
 typedef struct codegen codegen;
 struct codegen { 

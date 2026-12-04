@@ -72,8 +72,8 @@ static inline double car_double(codegen exp){
     return atom->floating;
 }
 
-codegen apply(codegen fn_exp, codegen a, codegen *env);
-codegen eval(codegen exp, codegen *env);
-codegen evlis(codegen l, codegen *env);
+codegen apply(codegen fn_exp, codegen a, codegen *env, symbol_table *table);
+codegen eval(codegen exp, codegen *env, symbol_table *table);
+codegen evlis(codegen l, codegen *env, symbol_table *table);
 
 void imaginal_print(codegen exp);

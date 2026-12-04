@@ -1,5 +1,6 @@
 #include "codegen/codegen.h"
 #include "string/string.h"
+#include "semantic/sem_analysis.h"
 
 void codegen_register_elem(codegen instance, int type, Token elem){
 	if (instance.register_elem){

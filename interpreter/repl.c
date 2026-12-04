@@ -4,6 +4,8 @@
 #include "parser/parser.h"
 #include "ir/lisp.h"
 #include "alloc/gc.h"
+#include "semantic/sem_analysis.h"
+#include "semantic/symbol_serialize.h"
 
 bool lisp_identifier(bool is_first, char c){
     return is_alpha(c) || (!is_first && is_digit(c)) || 
@@ -53,6 +55,7 @@ codegen parse_lisp_ir(string_slice code){
 }
 
 codegen *repl_env = 0;
+symbol_table *repl_symbols = 0;
 
 imaginal_fallback imaginal_fallback_fncall;
 
@@ -69,8 +72,14 @@ bool repl_run(string_slice code, void *_ctx){
     } 
 
     repl_env = &ctx->environment;
+    
+    const char* sym_out = "symbols.sym";
+    
+    repl_symbols = new_table(sem_rule_scope, 0);
 
     ir = perform_transformations(ir);
+    
+    serialize_table(repl_symbols, sym_out);
 
     if (ctx->should_print) {
         imaginal_print(ir);
@@ -82,7 +91,7 @@ bool repl_run(string_slice code, void *_ctx){
 }
 
 codegen s_exp_code_transform(codegen instance){
-    codegen result = evlis(instance, repl_env ?: &nil_exp);
+    codegen result = evlis(instance, repl_env ?: &nil_exp, repl_symbols);
     gc_run(result.ptr);
     
     while (gc_run_next());//TODO: this may get optimized out

@@ -41,14 +41,14 @@ void read_symbol_line(void *ctx, string_slice line){
         v1.length--;
     print("Reading line %v",v1);
     if (slice_lit_match(v1, "TABLE", true)){
-        symbol_table *nt = new_table(sem_rule_none);//TODO: parse
+        symbol_table *nt = new_table(sem_rule_none, table);//TODO: parse
         table->symbol_table[table->symbol_count++].child = nt;
         print("Found table at %v",line);
         st_stack[st_stack_count++] = table;
         table = nt;
     }
     if (slice_lit_match(v1, "SYMBOL", true)){
-        symbol_table *nt = new_table(sem_rule_none);//TODO: parse
+        symbol_table *nt = new_table(sem_rule_none, table);//TODO: parse
         table->symbol_table[table->symbol_count++].name = v1;
     }
     if (slice_lit_match(v1, "END", true)){
@@ -59,7 +59,7 @@ void read_symbol_line(void *ctx, string_slice line){
 
 symbol_table* deserialize_table(const char *path){
     const char *symbols = read_full_file(path, 0);
-    symbol_table *table = new_table(sem_rule_scope);
+    symbol_table *table = new_table(sem_rule_scope, 0);
     read_lines((char*)symbols, table, read_symbol_line);
     return table;
 }

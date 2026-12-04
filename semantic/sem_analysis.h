@@ -4,14 +4,16 @@
 #include "data/format/tokenizer/tokenizer.h"
 #include "semantic/semantic_rules.h"
 #include "data/struct/chunk_array.h"
+#include "codegen/codegen.h"
 
 struct symbol_t;
 
-typedef struct {
+struct symbol_table {
     struct symbol_t *symbol_table;
-    uint16_t symbol_count; 
+    struct symbol_table *parent;
+    uint16_t symbol_count;
     int table_type;
-} symbol_table;
+};
 
 typedef struct symbol_t {
     string_slice type;
@@ -23,11 +25,13 @@ typedef struct symbol_t {
     semantic_types resolved_subtype;
     bool reference_type;
     int table_type;
+    codegen value;
 } symbol_t;
 
 struct codegen;
 
-symbol_table* new_table(sem_rule type);
+symbol_table* new_table(sem_rule type, symbol_table *parent);
 symbol_table* analyze_semantics(struct codegen ir);
 symbol_t * find_symbol(sem_rule type, string_slice name);
 string_slice make_temp_name(sem_rule type);
+bool insert_symbol(symbol_table *table, symbol_t sym);
