@@ -12,9 +12,6 @@
 )) 6)
 
 (fun fibfn (n) 
-    (add 2 45)
-    (add 2 6)
-    (add 2 3)
     (cond
         ((eq n 0) 0)
         ((eq n 1) 0)
@@ -36,4 +33,4 @@
 a
 b
 
-(fibfn 6)
+(fibfn 12)

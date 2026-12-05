@@ -1,15 +1,14 @@
 TABLE scope
-SYMBOL = dec TYPE = none SUBTYPE none NAME = a REF = 0
-SYMBOL = assign TYPE = none SUBTYPE none NAME = a REF = 0
-SYMBOL = func TYPE = none SUBTYPE none NAME =  REF = 0
-	TABLE func
-	SYMBOL = func TYPE = none SUBTYPE none NAME = fibl REF = 0
-	END TABLE func
-SYMBOL = func TYPE = none SUBTYPE none NAME = fibfn REF = 0
-SYMBOL = scope TYPE = none SUBTYPE none NAME =  REF = 0
+SYMBOL = dec TYPE = none SUBTYPE none NAME = b REF = 0
+SYMBOL = scope TYPE = none SUBTYPE none NAME = _temp_scope_1 REF = 0
 	TABLE scope
 	SYMBOL = dec TYPE = none SUBTYPE none NAME = x REF = 0
 	SYMBOL = dec TYPE = none SUBTYPE none NAME = y REF = 0
 	END TABLE scope
-SYMBOL = dec TYPE = none SUBTYPE none NAME = b REF = 0
+SYMBOL = dec TYPE = none SUBTYPE none NAME = a REF = 0
+SYMBOL = func TYPE = none SUBTYPE none NAME = fibfn REF = 0
+SYMBOL = func TYPE = none SUBTYPE none NAME = _temp_func_0 REF = 0
+	TABLE func
+	SYMBOL = func TYPE = none SUBTYPE none NAME = fibl REF = 0
+	END TABLE func
 END TABLE scope

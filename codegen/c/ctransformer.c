@@ -278,12 +278,9 @@ codegen struct_code_transform(codegen instance){
                         return instance;
                     }
                     symbol_table *table = parent_sym->child;
-                    for (int i = 0; i < table->symbol_count; i++){
-                        symbol_t *sym = &table->symbol_table[i];
-                        if (slices_equal(sym->name, parent_name, false) && sym->sym_type == sem_rule_func){
-                            props = make_prop_init(parent_name, make_literal_expression(function->name), props);
-                            break;
-                        }
+                    symbol_t *sym = find_symbol(sem_rule_func, parent_name);
+                    if (sym){
+                        props = make_prop_init(parent_name, make_literal_expression(function->name), props);
                     }
                 }
             }

@@ -27,20 +27,31 @@ int analyze_subtype(string_slice v, symbol_t *sym){
     return semantic_types_passthrough;
 }
 
-symbol_t * find_symbol_in_table(symbol_table *table,sem_rule type, string_slice name){
-    for (int i = 0; i < table->symbol_count; i++){
-        symbol_t *sym = &table->symbol_table[i];
-        if (sym->sym_type == type && slices_equal(name, sym->name, false) || slices_equal(name, sym->type, false)){
+symbol_t * find_symbol_in_table(symbol_table *table, sem_rule type, string_slice name){
+    if (!table->table) return 0;
+    symbol_t *sym = hash_map_get(table->table, name.data, name.length);
+    if ((sym->sym_type == type || type == sem_rule_none) && slices_equal(name, sym->name, false) || slices_equal(name, sym->type, false)){
+        sym->table_type = table->table_type;
+        return sym;
+    }
+    if (sym){//TODO: hack
+        if (sym->child){
+            symbol_t *s = find_symbol_in_table(sym->child, type, name);
+            if (s) return s;
+        }
+    }
+    return 0;
+}
+
+symbol_t* find_symbol_v2(symbol_table *table, sem_rule type, string_slice name){
+    if (table->table){
+        symbol_t *sym = hash_map_get(table->table, name.data, name.length);;
+        if (sym && (type == sem_rule_none || sym->sym_type == type) && slices_equal(name, sym->name, false)){
             sym->table_type = table->table_type;
             return sym;
         }
-        if (sym){//TODO: hack
-            if (sym->child){
-                symbol_t *s = find_symbol_in_table(sym->child, type, name);
-                if (s) return s;
-            }
-        }
     }
+    if (table->parent) return find_symbol_v2(table->parent, type, name);
     return 0;
 }
 
@@ -49,16 +60,23 @@ symbol_t * find_symbol(sem_rule type, string_slice name){
 }
 
 symbol_table* new_table(sem_rule type, symbol_table *parent){
-    symbol_table *table = (symbol_table*)zalloc(sizeof(symbol_table) + (sizeof(symbol_t) * 256));//TODO: won't be enough
+    symbol_table *table = (symbol_table*)zalloc(sizeof(symbol_table));
     table->parent = parent;
     table->table_type = type;
-    table->symbol_table = (symbol_t*)((uintptr_t)table + sizeof(symbol_table));
+    table->table = hash_map_create(32);
     return table;
 }
 
 bool insert_symbol(symbol_table *table, symbol_t sym){
-    if (table->symbol_count >= 256) return false;
-    table->symbol_table[table->symbol_count++] = sym;
+    if (!table || !table->table) return false;
+    string_slice name = sym.name;
+    if (!name.length){
+        name = make_temp_name(sym.sym_type);
+        sym.name = name;
+    }
+    symbol_t *new_sym = zalloc(sizeof(symbol_t));
+    *new_sym = sym;
+    hash_map_put(table->table, name.data, name.length, new_sym);
     return true;
 }
 
@@ -346,6 +364,9 @@ string_slice make_temp_name(sem_rule type){
             string s = string_format("_temp_func_%i",genid++);
             return make_string_slice(s.data, 0, s.length);
         }
-        default: return (string_slice){};
+        default: {
+            string s = string_format("_temp_%s_%i",sem_rule_strings[type],genid++);
+            return make_string_slice(s.data, 0, s.length);
+        }
     }
 }

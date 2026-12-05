@@ -8,8 +8,8 @@ static buffer buf;
 
 void write_serial_table(symbol_table *table, int indent){
     buffer_write(&buf,"%sTABLE %s\n",indent_by(indent),sem_rule_strings[table->table_type]);
-    for (int i = 0; i < table->symbol_count; i++){
-        symbol_t *sym = &table->symbol_table[i];
+    hash_map_foreach_inplace(table->table, {
+        symbol_t *sym = e->value;
         if (!sym){
             print("INVALID SYMBOL %i",i);
             return;
@@ -18,7 +18,7 @@ void write_serial_table(symbol_table *table, int indent){
         if (sym->child){
             write_serial_table(sym->child,indent+1);
         }
-    }
+    });
     buffer_write(&buf,"%sEND TABLE %s\n",indent_by(indent),sem_rule_strings[table->table_type]);
 }
 
@@ -40,17 +40,17 @@ void read_symbol_line(void *ctx, string_slice line){
     if (*(char*)(v1.data + v1.length - 1) == ' ')
         v1.length--;
     print("Reading line %v",v1);
-    if (slice_lit_match(v1, "TABLE", true)){
-        symbol_table *nt = new_table(sem_rule_none, table);//TODO: parse
-        table->symbol_table[table->symbol_count++].child = nt;
-        print("Found table at %v",line);
-        st_stack[st_stack_count++] = table;
-        table = nt;
-    }
-    if (slice_lit_match(v1, "SYMBOL", true)){
-        symbol_table *nt = new_table(sem_rule_none, table);//TODO: parse
-        table->symbol_table[table->symbol_count++].name = v1;
-    }
+    // if (slice_lit_match(v1, "TABLE", true)){
+    //     symbol_table *nt = new_table(sem_rule_none, table);//TODO: parse
+    //     table->symbol_table[table->symbol_count++].child = nt;
+    //     print("Found table at %v",line);
+    //     st_stack[st_stack_count++] = table;
+    //     table = nt;
+    // }
+    // if (slice_lit_match(v1, "SYMBOL", true)){
+    //     symbol_table *nt = new_table(sem_rule_none, table);//TODO: parse
+    //     table->symbol_table[table->symbol_count++].name = v1;
+    // }
     if (slice_lit_match(v1, "END", true)){
         print("Found end of table at %v",line);
         st_stack[--st_stack_count] = table;

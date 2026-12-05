@@ -368,19 +368,22 @@ codegen copy_val(codegen a){
 
 // assoc[x;a] = [equal[caar[a];x]→car[a]; T → assoc[x;cdr[a]]]
 
-codegen assoc(codegen x, codegen a){
+symbol_t* imaginal_lookup(string_slice lookup, symbol_table *table){
+    return find_symbol_v2(table, sem_rule_none, lookup);
+}
+
+codegen assoc(codegen x, codegen a, symbol_table *table){
     imaginal_debug(trace,"[EVAL trace] assoc");
-    if (is_nil(a)) {
+    string_slice lookup = car_id(x);
+    symbol_t *sym = imaginal_lookup(lookup, table);
+    if (!sym) {
         if (imaginal_log_level >= imaginal_log_trace){
             print("[ASSOC error] Symbol not found:");
             imaginal_print(x);
         }
         return nil_exp;
     }
-    if (equality_atom(car(car(a)), x)){
-        return copy_val(cdr(car(a)));
-    }
-    return assoc(x, cdr(a));
+    return copy_val(sym->value);
 }
 
 // eval[e;a] = 
@@ -398,7 +401,7 @@ codegen eval(codegen exp, codegen *env, symbol_table *table){
         atom_code *code = exp.ptr;
         imaginal_debug(trace,"[EVAL trace] Atomic expression");
         if (code->type == car_identifier){
-            return assoc(exp, *env);
+            return assoc(exp, *env, table);
         }
         return exp;
     }
@@ -418,12 +421,17 @@ codegen eval(codegen exp, codegen *env, symbol_table *table){
         }
         else if (slice_lit_match(s, "var", true) || slice_lit_match(s, "const", true)){
             codegen name = car(cdr(exp));
-            if (slice_lit_match(s, "const", true) && assoc(name, *env).ptr) return nil_exp;
-            insert_symbol(table, (symbol_t){
-                .name = car_id(name),
-                .sym_type = assoc(name, *env).ptr ? sem_rule_assign : sem_rule_dec,
-                .value = car(cdr(cdr(exp))),
-            });
+            symbol_t *existing = imaginal_lookup(car_id(name), table);
+            if (existing){
+                if (slice_lit_match(s, "const", true)) return nil_exp;
+                existing->value = car(cdr(cdr(exp)));
+            } else {
+                insert_symbol(table, (symbol_t){
+                    .name = car_id(name),
+                    .sym_type = assoc(name, *env, table).ptr ? sem_rule_assign : sem_rule_dec,
+                    .value = car(cdr(cdr(exp))),
+                });
+            }
             *env = cons(
                     cons(name, car(cdr(cdr(exp)))), 
                 *env);
